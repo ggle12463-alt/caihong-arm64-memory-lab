@@ -18,7 +18,7 @@ jobs:
           "$CC" -O2 -static -s -o mem_target mem_target.c
           "$CC" -O2 -static -s -o memscan memscan.c
           "$CC" -O2 -static -s -o esp_proto esp_proto.c -lm
-          "$CC" -O2 -static -s -o sret_target sret_target.c
+          "$CC" -O2 -static -o sret_target sret_target.c
           "$CC" -O2 -static -s -o sret_read sret_read.c
           file mem_target memscan esp_proto sret_target sret_read
           sha256sum mem_target memscan esp_proto sret_target sret_read > SHA256SUMS
