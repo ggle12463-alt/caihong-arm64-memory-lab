@@ -63,7 +63,8 @@ int main(int argc,char **argv){
     const char *magic="CAIHONG_READONLY_MEMORY_LAB_DEMO_V1";
     size_t magic_len=strlen(magic);
     unsigned long long scanned=0, errors=0; int regions=0, matches=0;
-    unsigned char *buf=malloc(4u<<20); if(!buf)return 4;
+    const size_t bufcap=4u<<20;
+    unsigned char *buf=malloc(bufcap); if(!buf)return 4;
     while((got=getline(&line,&cap,m))>=0){
         unsigned long start=0,end=0; char perms[8]={0}; unsigned long offset=0; char name[512]="";
         int n=sscanf(line,"%lx-%lx %7s %lx %*s %*s %511[^\n]",&start,&end,perms,&offset,name);
@@ -74,8 +75,8 @@ int main(int argc,char **argv){
         char label[600]; if(n>=5 && name[0]){snprintf(label,sizeof(label),"%s",name);}else snprintf(label,sizeof(label),"[anon]");
         unsigned long size=end-start; regions++;
         for(unsigned long pos=start;pos+sizeof(GameState)<=end;){
-            size_t want=size<sizeof(buf)?size:(sizeof(buf));
-            if(want>(size_t)(end-pos))want=end-pos;
+            size_t remaining=(size_t)(end-pos);
+            size_t want=remaining<bufcap?remaining:bufcap;
             if(read_remote(pid,(uintptr_t)pos,buf,want)!=0){errors++;pos+=want;continue;}
             scanned+=want;
             for(size_t i=0;i+sizeof(GameState)<=want;i++){
@@ -89,7 +90,8 @@ int main(int argc,char **argv){
                     }
                 }
             }
-            if(want+sizeof(GameState)>size)break; pos+=want-sizeof(GameState)+1;
+            if(want==remaining)break;
+            pos+=want-sizeof(GameState)+1;
         }
     }
     printf("SCAN_DONE pid=%d regions=%d scanned_bytes=%llu matches=%d read_errors=%llu\n",pid,regions,scanned,matches,errors);
