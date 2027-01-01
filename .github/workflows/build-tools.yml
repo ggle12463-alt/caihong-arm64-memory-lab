@@ -1,0 +1,29 @@
+name: Build ARM64 research tools
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build static ARM64 test target and read-only memory scanner
+        run: |
+          set -eux
+          NDK=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang"
+          "$CC" -O2 -static -s -o mem_target mem_target.c
+          "$CC" -O2 -static -s -o memscan memscan.c
+          file mem_target memscan
+          sha256sum mem_target memscan > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caihong-arm64-memory-lab
+          path: |
+            mem_target
+            memscan
+            SHA256SUMS
