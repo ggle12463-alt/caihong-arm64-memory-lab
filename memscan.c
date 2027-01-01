@@ -52,7 +52,7 @@ int main(int argc,char **argv){
             scanned+=want;
             for(size_t i=0;i+sizeof(GameState)<=want;i++){
                 if(memcmp(buf+i,magic,magic_len)==0){printf("MAGIC string at %p region %s\n",(void*)(pos+i),label);matches++;}
-                if(memcmp(buf+i,state_sig,8)==0){
+                if(memcmp(buf+i,state_sig,4)==0){
                     GameState gs; memcpy(&gs,buf+i,sizeof(gs));
                     if(gs.entity_count<=4 && gs.health>=-100 && gs.health<=10000 && gs.mana>=0 && gs.mana<=100000){
                         printf("STATE candidate at %p region=%s frame=%u pos=(%.2f,%.2f,%.2f) hp=%d mana=%d entities=%u\n",(void*)(pos+i),label,gs.frame,gs.player_x,gs.player_y,gs.player_z,gs.health,gs.mana,gs.entity_count);
