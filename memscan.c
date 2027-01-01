@@ -38,6 +38,9 @@ int main(int argc,char **argv){
             fprintf(stderr,"DIRECT_READ_FAILED base=%p len=%zu errno=%d\n",(void*)(uintptr_t)base,len,errno);
             free(direct);return 6;
         }
+        printf("DIRECT_HEAD base=%p bytes=",(void*)(uintptr_t)base);
+        for(size_t h=0;h<32 && h<len;h++)printf("%02x",direct[h]);
+        printf("\n");
         int found=0;
         for(size_t i=0;i+sizeof(GameState)<=len;i++){
             if(memcmp(direct+i,"HICA",4)==0){
