@@ -21,8 +21,9 @@ jobs:
           "$CC" -O2 -static -o sret_target sret_target.c
           "$CC" -O2 -static -s -o sret_read sret_read.c
           "$CC" -O2 -static -s -o aim_proto aim_proto.c -lm
-          file mem_target memscan esp_proto sret_target sret_read aim_proto
-          sha256sum mem_target memscan esp_proto sret_target sret_read aim_proto > SHA256SUMS
+          "$CC" -O2 -static -s -o uinput_touch uinput_touch.c
+          file mem_target memscan esp_proto sret_target sret_read aim_proto uinput_touch
+          sha256sum mem_target memscan esp_proto sret_target sret_read aim_proto uinput_touch > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
@@ -34,4 +35,5 @@ jobs:
             sret_target
             sret_read
             aim_proto
+            uinput_touch
             SHA256SUMS
