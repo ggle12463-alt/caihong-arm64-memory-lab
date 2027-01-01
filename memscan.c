@@ -28,6 +28,30 @@ int main(int argc,char **argv){
     printf("SCANNER_BUILD=sig4-v3\n");
     if(argc<2){fprintf(stderr,"usage: %s PID\n",argv[0]);return 2;}
     pid_t pid=(pid_t)atoi(argv[1]);
+    if(argc>=4){
+        unsigned long long base=strtoull(argv[2],NULL,0);
+        size_t len=(size_t)strtoull(argv[3],NULL,0);
+        if(len==0 || len>(4u<<20))len=4u<<20;
+        unsigned char *direct=malloc(len);
+        if(!direct)return 4;
+        if(read_remote(pid,(uintptr_t)base,direct,len)!=0){
+            fprintf(stderr,"DIRECT_READ_FAILED base=%p len=%zu errno=%d\n",(void*)(uintptr_t)base,len,errno);
+            free(direct);return 6;
+        }
+        int found=0;
+        for(size_t i=0;i+sizeof(GameState)<=len;i++){
+            if(memcmp(direct+i,"HICA",4)==0){
+                GameState gs; memcpy(&gs,direct+i,sizeof(gs));
+                if(gs.entity_count<=4 && gs.health>=-100 && gs.health<=10000 && gs.mana>=0 && gs.mana<=100000){
+                    printf("STATE candidate at %p frame=%u pos=(%.2f,%.2f,%.2f) hp=%d mana=%d entities=%u\n",(void*)(uintptr_t)(base+i),gs.frame,gs.player_x,gs.player_y,gs.player_z,gs.health,gs.mana,gs.entity_count);
+                    for(uint32_t e=0;e<gs.entity_count;e++)printf("  entity[%u] id=%u pos=(%.2f,%.2f,%.2f) hp=%d\n",e,gs.enemies[e].id,gs.enemies[e].x,gs.enemies[e].y,gs.enemies[e].z,gs.enemies[e].hp);
+                    found++;
+                }
+            }
+        }
+        printf("DIRECT_SCAN_DONE base=%p len=%zu matches=%d\n",(void*)(uintptr_t)base,len,found);
+        free(direct);return found?0:5;
+    }
     char path[64]; snprintf(path,sizeof(path),"/proc/%d/maps",pid);
     FILE *m=fopen(path,"r"); if(!m){perror("maps");return 3;}
     char *mapname=path; /* path now points to maps for this own process only */
