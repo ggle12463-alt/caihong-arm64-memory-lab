@@ -25,6 +25,7 @@ static int read_remote(pid_t pid, uintptr_t addr, void *buf, size_t len) {
 
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
+    printf("SCANNER_BUILD=sig4-v3\n");
     if(argc<2){fprintf(stderr,"usage: %s PID\n",argv[0]);return 2;}
     pid_t pid=(pid_t)atoi(argv[1]);
     char path[64]; snprintf(path,sizeof(path),"/proc/%d/maps",pid);
