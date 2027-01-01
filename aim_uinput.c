@@ -60,10 +60,10 @@ int main(int argc,char**argv){
             float rvx=(tsx-prevsx),rvy=(tsy-prevsy);
             if(fabsf(rvx)<120&&fabsf(rvy)<120){vx=0.65f*vx+0.35f*rvx;vy=0.65f*vy+0.35f*rvy;}else{vx=0;vy=0;}
             prevsx=tsx;prevsy=tsy;
-            float lead=2.2f;float ax=tsx+vx*lead,ay=tsy+vy*lead;
+            float lead=3.0f;float ax=tsx+vx*lead,ay=tsy+vy*lead;
             if(ax<0)ax=0;if(ax>W-1)ax=W-1;if(ay<0)ay=0;if(ay>H-1)ay=H-1;
             float ex=ax-mx,ey=ay-my;if(fabsf(ex)<dead)ex=0;if(fabsf(ey)<dead)ey=0;
-            float err=sqrtf(ex*ex+ey*ey);float adapt=0.12f+0.18f*fminf(1.0f,err/520.0f);if(err<8)adapt=0.08f;
+            float err=sqrtf(ex*ex+ey*ey);float adapt=0.20f+0.34f*fminf(1.0f,err/520.0f);if(err<8)adapt=0.20f;
             float stepx=ex*adapt,stepy=ey*adapt;float maxstep=190.0f;float mag=sqrtf(stepx*stepx+stepy*stepy);if(mag>maxstep){stepx*=maxstep/mag;stepy*=maxstep/mag;}
             mx+=stepx;my+=stepy;if(mx<0)mx=0;if(mx>W-1)mx=W-1;if(my<0)my=0;if(my>H-1)my=H-1;
             raw=screen_to_raw(mx,my);rx=raw/4096;ry=raw%4096;touch_move(fd,rx,ry);updates++;
