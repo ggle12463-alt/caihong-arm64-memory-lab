@@ -41,16 +41,35 @@ int main(int argc,char**argv){
     if(ioctl(fd,UI_DEV_CREATE)<0){perror("UI_DEV_CREATE");close(fd);return 5;}
     usleep(1800000);
     int raw=screen_to_raw(mx,my);int rx=raw/4096,ry=raw%4096;touch_start(fd,rx,ry);printf("AIM_TOUCH_DOWN screen=(%.1f,%.1f) raw=(%d,%d)\n",mx,my,rx,ry);
-    GameState g;int errors=0,updates=0;uint32_t selected=0;
+    GameState g;int errors=0,updates=0,target_switches=0,missed=0;uint32_t selected=0;
+    float prevsx=0,prevsy=0,vx=0,vy=0;
     for(int f=0;f<frames;f++){
         if(read_remote(pid,addr,&g,sizeof(g))!=0||g.version!=0x43414948u){errors++;usleep(50000);continue;}
-        uint32_t bestid=0;float bestdist=1e9f,bsx=0,bsy=0;int oncount=0;
+        struct { uint32_t id; float dist,sx,sy; } cand[4]; int nc=0;
         for(uint32_t e=0;e<g.entity_count&&e<4;e++){
-            float dx=g.enemies[e].x-g.px,dy=(g.enemies[e].y+1.0f)-g.py,dz=g.enemies[e].z-g.pz;if(dz>=-0.01f)continue;float depth=-dz;float dist=sqrtf(dx*dx+dy*dy+dz*dz);float sx=cx-(dx/depth)*fx,sy=cy-(dy/depth)*fx;if(sx>=0&&sx<W&&sy>=0&&sy<H){oncount++;if(dist<bestdist){bestdist=dist;bestid=g.enemies[e].id;bsx=sx;bsy=sy;}}
+            float dx=g.enemies[e].x-g.px,dy=(g.enemies[e].y+1.0f)-g.py,dz=g.enemies[e].z-g.pz;if(dz>=-0.01f)continue;float depth=-dz;float dist=sqrtf(dx*dx+dy*dy+dz*dz);float sx=cx-(dx/depth)*fx,sy=cy-(dy/depth)*fx;
+            if(sx>=0&&sx<W&&sy>=0&&sy<H){cand[nc].id=g.enemies[e].id;cand[nc].dist=dist;cand[nc].sx=sx;cand[nc].sy=sy;nc++;}
         }
-        if(bestid){float ex=bsx-mx,ey=bsy-my;if(fabsf(ex)<dead)ex=0;if(fabsf(ey)<dead)ey=0;mx+=ex*alpha;my+=ey*alpha;if(mx<0)mx=0;if(mx>W-1)mx=W-1;if(my<0)my=0;if(my>H-1)my=H-1;raw=screen_to_raw(mx,my);rx=raw/4096;ry=raw%4096;touch_move(fd,rx,ry);updates++;selected=bestid;if(f%5==0)printf("AIM_TOUCH_MOVE frame=%d target=%u err=(%.1f,%.1f) screen=(%.1f,%.1f) raw=(%d,%d)\n",f,selected,ex,ey,mx,my,rx,ry);}
-        else if(f%5==0)printf("AIM_TOUCH_HOLD frame=%d onscreen=0 cursor=(%.1f,%.1f)\n",f,mx,my);
+        int pick=-1;float best=1e9f;
+        for(int i=0;i<nc;i++){if(cand[i].dist<best){best=cand[i].dist;pick=i;}}
+        // Hysteresis: keep current target while valid unless another is >25% closer.
+        if(selected && pick>=0){for(int i=0;i<nc;i++){if(cand[i].id==selected && cand[i].dist<=best*1.25f){pick=i;break;}}}
+        if(pick>=0){
+            uint32_t tid=cand[pick].id;float tsx=cand[pick].sx,tsy=cand[pick].sy,tdist=cand[pick].dist;
+            if(tid!=selected){if(selected!=0)target_switches++;vx=0;vy=0;prevsx=tsx;prevsy=tsy;selected=tid;}
+            float rvx=(tsx-prevsx),rvy=(tsy-prevsy);
+            if(fabsf(rvx)<120&&fabsf(rvy)<120){vx=0.65f*vx+0.35f*rvx;vy=0.65f*vy+0.35f*rvy;}else{vx=0;vy=0;}
+            prevsx=tsx;prevsy=tsy;
+            float lead=2.2f;float ax=tsx+vx*lead,ay=tsy+vy*lead;
+            if(ax<0)ax=0;if(ax>W-1)ax=W-1;if(ay<0)ay=0;if(ay>H-1)ay=H-1;
+            float ex=ax-mx,ey=ay-my;if(fabsf(ex)<dead)ex=0;if(fabsf(ey)<dead)ey=0;
+            float err=sqrtf(ex*ex+ey*ey);float adapt=0.12f+0.18f*fminf(1.0f,err/520.0f);if(err<8)adapt=0.08f;
+            float stepx=ex*adapt,stepy=ey*adapt;float maxstep=190.0f;float mag=sqrtf(stepx*stepx+stepy*stepy);if(mag>maxstep){stepx*=maxstep/mag;stepy*=maxstep/mag;}
+            mx+=stepx;my+=stepy;if(mx<0)mx=0;if(mx>W-1)mx=W-1;if(my<0)my=0;if(my>H-1)my=H-1;
+            raw=screen_to_raw(mx,my);rx=raw/4096;ry=raw%4096;touch_move(fd,rx,ry);updates++;
+            if(f%5==0)printf("AIM_V2_MOVE frame=%d target=%u predicted=(%.1f,%.1f) err=(%.1f,%.1f) alpha=%.3f cmd=(%.1f,%.1f) screen=(%.1f,%.1f) raw=(%d,%d) switches=%d\n",f,tid,ax,ay,ex,ey,adapt,stepx,stepy,mx,my,rx,ry,target_switches);
+        } else {missed++;vx=vy=0;if(f%5==0)printf("AIM_V2_HOLD frame=%d onscreen=0 cursor=(%.1f,%.1f)\n",f,mx,my);}
         usleep(50000);
     }
-    touch_end(fd);usleep(250000);ioctl(fd,UI_DEV_DESTROY);close(fd);printf("AIM_TOUCH_UP updates=%d read_errors=%d final_screen=(%.1f,%.1f) last_target=%u\n",updates,errors,mx,my,selected);return 0;
+    touch_end(fd);usleep(250000);ioctl(fd,UI_DEV_DESTROY);close(fd);printf("AIM_V2_UP updates=%d read_errors=%d missed=%d switches=%d final_screen=(%.1f,%.1f) last_target=%u\n",updates,errors,missed,target_switches,mx,my,selected);return 0;
 }
