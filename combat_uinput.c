@@ -25,7 +25,7 @@ static int s2r(float sx,float sy){int rx=(int)lrintf(3000.f-sy*3000.f/2120.f),ry
 static void kick(int idx,double*kx,double*ky,double fx){double v=.48+.22*(double)(idx%10)/9.+.035*sin(idx*.63);double h=.14*sin(idx*.71+.3)+.065*cos(idx*.37);*kx=fx*tan(h*M_PI/180.);*ky=-fx*tan(v*M_PI/180.);}
 int main(int argc,char**argv){
  setvbuf(stdout,NULL,_IONBF,0);if(argc<4){fprintf(stderr,"usage: %s PID STATE_ADDR FRAMES [recoil_percent] [shots] [select_mode 0=nearest-world 1=crosshair-FOV] [fov_radius]\n",argv[0]);return 2;}pid_t pid=atoi(argv[1]);uintptr_t addr=strtoull(argv[2],NULL,16);int frames=atoi(argv[3]);double rp=argc>4?atof(argv[4]):100;int nshots=argc>5?atoi(argv[5]):20;int selmode=argc>6?atoi(argv[6]):0;double fovr=argc>7?atof(argv[7]):850.0;if(frames<1||frames>600)frames=160;if(rp<0||rp>100)rp=100;if(nshots<0||nshots>60)nshots=20;if(selmode!=1)selmode=0;if(fovr<32||fovr>4000)fovr=850;
- const int W=3000,H=2120;const double fx=(W*.5)/tan(45*M_PI/180),cx=1500,cy=1060,alpha=.24,dead=2.5,maxstep=220;double camx=cx,camy=cy,fingx=cx,fingy=cy;double sumerr=0,sumsq=0,maxerr=0;int samples=0,shots=0;uint32_t sel=0;
+  const int W=3000,H=2120;const double fx=(W*.5)/tan(45*M_PI/180),cx=1500,cy=1060,alpha=.24,dead=2.5,maxstep=220;double camx=cx,camy=cy,fingx=cx,fingy=cy;double sumerr=0,sumsq=0,maxerr=0;int samples=0,shots=0,switches=0;uint32_t sel=0,cur_lock=0;
  int fd=open("/dev/uinput",O_WRONLY|O_NONBLOCK);if(fd<0){perror("open uinput");return 3;}ioctl(fd,UI_SET_EVBIT,EV_KEY);ioctl(fd,UI_SET_KEYBIT,BTN_TOUCH);ioctl(fd,UI_SET_EVBIT,EV_ABS);ioctl(fd,UI_SET_PROPBIT,INPUT_PROP_DIRECT);const uint16_t cs[]={ABS_X,ABS_Y,ABS_MT_SLOT,ABS_MT_POSITION_X,ABS_MT_POSITION_Y,ABS_MT_TRACKING_ID,ABS_MT_TOUCH_MAJOR,ABS_MT_PRESSURE};for(size_t i=0;i<sizeof(cs)/sizeof(cs[0]);i++)ioctl(fd,UI_SET_ABSBIT,cs[i]);
  struct uinput_setup us;memset(&us,0,sizeof(us));snprintf(us.name,UINPUT_MAX_NAME_SIZE,"Caihong Combat Arbitration Test");us.id.bustype=BUS_USB;us.id.vendor=0x1234;us.id.product=0x567b;us.id.version=1;if(ioctl(fd,UI_DEV_SETUP,&us)<0){perror("uinput setup");close(fd);return 4;}
  // Axis ranges MUST be set before UI_DEV_CREATE, otherwise Android marks the touch device inoperable.
@@ -35,6 +35,9 @@ int main(int argc,char**argv){
  for(int f=0;f<frames;f++){
   GS g;if(rd(pid,addr,&g,sizeof(g))!=0||g.version!=0x43414948u){fprintf(stderr,"read lost frame=%d\n",f);usleep(50000);continue;}
    double best=1e18,bsx=0,bsy=0;uint32_t bid=0;for(uint32_t i=0;i<g.n&&i<4;i++){double dx=g.e[i].x-g.px,dy=(g.e[i].y+1.0)-g.py,dz=g.e[i].z-g.pz;if(dz>=-.01)continue;double depth=-dz,dist=sqrt(dx*dx+dy*dy+dz*dz),sx=cx-(dx/depth)*fx,sy=cy-(dy/depth)*fx;if(sx<0||sx>=W||sy<0||sy>=H)continue;double score=dist;if(selmode==1){double aimdist=hypot(sx-camx,sy-camy);if(aimdist>fovr)continue;score=aimdist+dist*.06;}if(score<best){best=score;bsx=sx;bsy=sy;bid=g.e[i].id;}}
+   // FOV mode hysteresis: keep the current target while valid unless another is >25% better.
+   if(selmode==1 && cur_lock && bid && cur_lock!=bid){for(uint32_t i=0;i<g.n&&i<4;i++){if(g.e[i].id!=cur_lock)continue;double dx=g.e[i].x-g.px,dy=(g.e[i].y+1.0)-g.py,dz=g.e[i].z-g.pz;if(dz>=-.01)break;double depth=-dz,dist=sqrt(dx*dx+dy*dy+dz*dz),sx=cx-(dx/depth)*fx,sy=cy-(dy/depth)*fx,aimdist=hypot(sx-camx,sy-camy);if(sx>=0&&sx<W&&sy>=0&&sy<H&&aimdist<=fovr){double lscore=aimdist+dist*.06;if(lscore<=best*1.25){bid=cur_lock;bsx=sx;bsy=sy;}}break;}}
+   if(bid&&bid!=cur_lock){if(cur_lock)switches++;cur_lock=bid;}
   double kx=0,ky=0,shot=0;if(f>=6&&shots<nshots&&((f-6)%2)==0){kick(shots,&kx,&ky,fx);shot=1;shots++;sel=bid;}
   if(bid){double ex=bsx-camx,ey=bsy-camy;double err=sqrt(ex*ex+ey*ey);if(f>=6){sumerr+=err;sumsq+=err*err;samples++;if(err>maxerr)maxerr=err;}
    if(fabs(ex)<dead)ex=0;if(fabs(ey)<dead)ey=0;double ax=ex*alpha,ay=ey*alpha,mag=sqrt(ax*ax+ay*ay);if(mag>maxstep){ax*=maxstep/mag;ay*=maxstep/mag;}
@@ -44,5 +47,5 @@ int main(int argc,char**argv){
   }
   usleep(50000);
  }
- te(fd);usleep(200000);ioctl(fd,UI_DEV_DESTROY);close(fd);printf("COMBAT_UP recoil_percent=%.0f shots_fired=%d frames=%d select_mode=%d final_target=%u mean_track_err=%.2fpx rmse=%.2fpx max_err=%.2fpx final_finger=(%.1f,%.1f) final_cam=(%.1f,%.1f)\n",rp,shots,frames,selmode,sel,samples?sumerr/samples:0,samples?sqrt(sumsq/samples):0,maxerr,fingx,fingy,camx,camy);return 0;
+ te(fd);usleep(200000);ioctl(fd,UI_DEV_DESTROY);close(fd);printf("COMBAT_UP recoil_percent=%.0f shots_fired=%d frames=%d select_mode=%d final_target=%u target_switches=%d mean_track_err=%.2fpx rmse=%.2fpx max_err=%.2fpx final_finger=(%.1f,%.1f) final_cam=(%.1f,%.1f)\n",rp,shots,frames,selmode,sel,switches,samples?sumerr/samples:0,samples?sqrt(sumsq/samples):0,maxerr,fingx,fingy,camx,camy);return 0;
 }
