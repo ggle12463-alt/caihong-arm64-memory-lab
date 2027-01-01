@@ -43,7 +43,7 @@ int main(int argc,char **argv){
         printf("\n");
         int found=0;
         for(size_t i=0;i+sizeof(GameState)<=len;i++){
-            if(memcmp(direct+i,"HICA",4)==0){
+            if(memcmp(direct+i,"HIAC",4)==0){
                 GameState gs; memcpy(&gs,direct+i,sizeof(gs));
                 if(gs.entity_count<=4 && gs.health>=-100 && gs.health<=10000 && gs.mana>=0 && gs.mana<=100000){
                     printf("STATE candidate at %p frame=%u pos=(%.2f,%.2f,%.2f) hp=%d mana=%d entities=%u\n",(void*)(uintptr_t)(base+i),gs.frame,gs.player_x,gs.player_y,gs.player_z,gs.health,gs.mana,gs.entity_count);
@@ -59,7 +59,7 @@ int main(int argc,char **argv){
     FILE *m=fopen(path,"r"); if(!m){perror("maps");return 3;}
     char *mapname=path; /* path now points to maps for this own process only */
     char *line=NULL; size_t cap=0; ssize_t got;
-    const unsigned char state_sig[8]={'H','I','C','A',0,0,0,0};
+    const unsigned char state_sig[8]={'H','I','A','C',0,0,0,0};
     const char *magic="CAIHONG_READONLY_MEMORY_LAB_DEMO_V1";
     size_t magic_len=strlen(magic);
     unsigned long long scanned=0, errors=0; int regions=0, matches=0;
