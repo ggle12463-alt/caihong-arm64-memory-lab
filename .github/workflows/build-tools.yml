@@ -17,8 +17,9 @@ jobs:
           CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang"
           "$CC" -O2 -static -s -o mem_target mem_target.c
           "$CC" -O2 -static -s -o memscan memscan.c
-          file mem_target memscan
-          sha256sum mem_target memscan > SHA256SUMS
+          "$CC" -O2 -static -s -o esp_proto esp_proto.c -lm
+          file mem_target memscan esp_proto
+          sha256sum mem_target memscan esp_proto > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
@@ -26,4 +27,5 @@ jobs:
           path: |
             mem_target
             memscan
+            esp_proto
             SHA256SUMS
