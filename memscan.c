@@ -34,12 +34,15 @@ int main(int argc,char **argv){
     const unsigned char state_sig[8]={'H','I','C','A',0,0,0,0};
     const char *magic="CAIHONG_READONLY_MEMORY_LAB_DEMO_V1";
     size_t magic_len=strlen(magic);
-    unsigned long long scanned=0; int regions=0, matches=0, errors=0;
+    unsigned long long scanned=0, errors=0; int regions=0, matches=0;
     unsigned char *buf=malloc(4u<<20); if(!buf)return 4;
     while((got=getline(&line,&cap,m))>=0){
         unsigned long start=0,end=0; char perms[8]={0}; unsigned long offset=0; char name[512]="";
         int n=sscanf(line,"%lx-%lx %7s %lx %*s %*s %511[^\n]",&start,&end,perms,&offset,name);
-        if(n<3 || perms[0]!='r' || (end-start)<sizeof(GameState) || (end-start)>(512ul<<20)) continue;
+        /* Game-state heaps are writable private mappings. Restrict the first
+           prototype to rw-p regions to avoid device/vvar read failures. */
+        if(n<3 || perms[0]!='r' || perms[1]!='w' || perms[3]!='p' ||
+           (end-start)<sizeof(GameState) || (end-start)>(64ul<<20)) continue;
         char label[600]; if(n>=5 && name[0]){snprintf(label,sizeof(label),"%s",name);}else snprintf(label,sizeof(label),"[anon]");
         unsigned long size=end-start; regions++;
         for(unsigned long pos=start;pos+sizeof(GameState)<=end;){
@@ -61,6 +64,6 @@ int main(int argc,char **argv){
             if(want+sizeof(GameState)>size)break; pos+=want-sizeof(GameState)+1;
         }
     }
-    printf("SCAN_DONE pid=%d regions=%d scanned_bytes=%llu matches=%d read_errors=%d\n",pid,regions,scanned,matches,errors);
+    printf("SCAN_DONE pid=%d regions=%d scanned_bytes=%llu matches=%d read_errors=%llu\n",pid,regions,scanned,matches,errors);
     free(buf);free(line);fclose(m);return matches?0:5;
 }
