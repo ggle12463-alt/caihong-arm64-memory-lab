@@ -27,8 +27,9 @@ jobs:
           "$CC" -O2 -static -s -o recoil_uinput recoil_uinput.c -lm
           "$CC" -O2 -static -s -o combat_uinput combat_uinput.c -lm
           "$CC" -O2 -static -s -o arena_target arena_target.c -lm
-          file mem_target memscan esp_proto sret_target sret_read aim_proto uinput_touch aim_uinput recoil_proto recoil_uinput combat_uinput arena_target
-          sha256sum mem_target memscan esp_proto sret_target sret_read aim_proto uinput_touch aim_uinput recoil_proto recoil_uinput combat_uinput arena_target > SHA256SUMS
+          "$CC" -O2 -static -s -o maskgun_probe maskgun_probe.c -lm
+          file mem_target memscan esp_proto sret_target sret_read aim_proto uinput_touch aim_uinput recoil_proto recoil_uinput combat_uinput arena_target maskgun_probe
+          sha256sum mem_target memscan esp_proto sret_target sret_read aim_proto uinput_touch aim_uinput recoil_proto recoil_uinput combat_uinput arena_target maskgun_probe > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
@@ -46,4 +47,5 @@ jobs:
             recoil_uinput
             combat_uinput
             arena_target
+            maskgun_probe
             SHA256SUMS
